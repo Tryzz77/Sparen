@@ -156,6 +156,7 @@ body{padding:var(--st) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left
 .dock{padding-bottom:calc(20px + var(--sb))}main{padding-bottom:calc(120px + var(--sb))}#toast{bottom:calc(96px + var(--sb))}dialog #toast{bottom:calc(24px + var(--sb))}
 @media(max-width:639px){#dlg,#menu{padding-top:var(--st)}#sheet,#menu nav{padding-bottom:calc(28px + var(--sb))}}
 #tip{background:var(--soft);border-radius:14px;padding:12px 16px;font-size:15px;margin:8px 0 14px}#tip b{font-weight:600}
+.facts div{display:flex;justify-content:space-between;gap:16px;padding:13px 0;border-bottom:1px solid var(--line)}.facts span:first-child{color:var(--mute)}.facts span+span{flex:none;max-width:65%;overflow-wrap:anywhere;text-align:right;font-weight:500}.btn.bad{color:var(--bad)}
 textarea.f{height:120px;padding:12px 14px;resize:none;font-size:16px}
 </style>
 </head>
@@ -184,7 +185,7 @@ textarea.f{height:120px;padding:12px 14px;resize:none;font-size:16px}
 </section>
 <section id="inc">
   <div id="regs" hidden></div>
-  <div class="head"><h2 id="lh">Einnahmen</h2></div>
+  <div class="head"><h2 id="lh">Einnahmen</h2><button class="link" id="undo" hidden>Rückgängig</button></div>
   <div id="find" hidden><label for="q">Suchen<input class="f" id="q" type="search" autocomplete="off" placeholder="Name, Kategorie oder Ziel"></label>
     <div class="chips" id="kindf"><button data-f="" aria-pressed="true">Alle</button><button data-f="in" aria-pressed="false">Eingänge</button><button data-f="out" aria-pressed="false">Entnahmen</button></div></div>
   <div id="list"></div>
@@ -533,6 +534,7 @@ function setView(){
   <button class="set" data-csv="moves"><span>Alle Einträge als Tabelle</span>${LOAD}</button><button class="set" data-csv="goals"><span>Alle Sparziele als Tabelle</span>${LOAD}</button><button class="set" data-csv="debts"><span>Schulden und Verliehenes als Tabelle</span>${LOAD}</button>`;
 }
 function lists(){
+  $('undo').hidden=!loaded||!journal().length;
   ahead();planView();regView();debtView();setView();
   const gs=goals().map(g=>({g,s:savedIn(g)})),n=gs.filter(o=>o.s>=o.g.target).length,top3=home()?gs.slice(0,3):gs;
   $('gsum').textContent=gs.length&&!home()?(n===gs.length?(n===1?'Dein Ziel ist erreicht':`Alle ${n} Ziele erreicht`):`${n} von ${gs.length} erreicht`):'';
@@ -560,7 +562,7 @@ function place(){
   const{p,cat}=view,show=(id,on)=>{$(id).hidden=!on};$('title').textContent=cat?catOf(cat).name:{home:'Übersicht',settings:'Einstellungen',plan:'Plan',income:'Einnahmen',goals:'Sparziele',owe:DIR.owe.title,lent:DIR.lent.title,moves:'Bewegungen'}[p];
   show('over',p==='home'||p==='income');show('planv',p==='plan');show('debtv',!!DIR[p]);show('setv',p==='settings');show('add',p!=='settings');show('goals',p==='home'||p==='goals');show('inc',p==='home'||p==='income'||p==='moves');show('find',p==='moves');
   $('add').textContent=p==='goals'?'Neues Sparziel':DIR[p]?DIR[p].add:'Einnahme';show('addGoal',p==='home');show('take',p==='home'||p==='moves');
-  $('lh').parentElement.hidden=p==='moves';$('lh').textContent=p==='home'?'Bewegungen':'Einträge';document.querySelector('main').className=p==='home'?'':'solo';
+  $('lh').textContent=p==='home'?'Bewegungen':'Einträge';document.querySelector('main').className=p==='home'?'':'solo';
 }
 function menu(){
   const y=today().slice(0,4),by={};let all=0;
@@ -581,6 +583,7 @@ function menu(){
   <button class="new" data-new>${PLUS}Neues Sparziel</button></div>
   ${Object.keys(DIR).map(k=>head(k,DIR[k].title)+`<div class="kids" ${fold[k]?'':'hidden'}><button data-p="${k}" ${on(k)}><span>Alles Offene</span><span>${eur(debtSum(k))}</span></button>${debts(k).slice(0,20).map(d=>`<button data-dbt="${esc(d.id)}"><span>${esc(d.person)}</span><span>${eur(openOf(d))}</span></button>`).join('')}<button class="new" data-newdebt="${k}">${PLUS}${DIR[k].add}</button></div>`).join('')}
   <button class="main div" data-p="moves" ${on('moves')}>Bewegungen</button>
+  ${journal().length?'<button class="main" data-back>Rückgängig</button>':''}
   <button class="main" data-p="settings" ${on('settings')}>Einstellungen</button>`;
 }
 $('burger').onclick=()=>{menu();$('menu').showModal();$('menu').scrollTop=0};
@@ -590,6 +593,7 @@ $('menu').onclick=e=>{
   if('x'in d)$('menu').close();
   else if(d.fold){fold[d.fold]=!fold[d.fold];b.setAttribute('aria-expanded',fold[d.fold]);b.nextElementSibling.hidden=!fold[d.fold]}
   else if('free'in d){$('menu').close();open('free')}
+  else if('back'in d){$('menu').close();open('undo')}
   else if('new'in d){$('menu').close();open('goal')}
   else if(d.g){$('menu').close();open('view',{id:d.g})}
   else if(d.dbt){$('menu').close();open('debt',{id:d.dbt})}
@@ -600,7 +604,7 @@ function render(){place();overview();lists();if($('menu').open)menu();if(VIEW(fo
 
 const kinds=()=>document.querySelectorAll('#kindf button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.f===kindF));
 /* Eingabe */
-const VIEW=t=>t==='view'||t==='free'||t==='fix'||t==='debt';
+const VIEW=t=>['view','free','entry','debt','undo'].includes(t);
 const top=(t,x='')=>`<div class="top"><h2>${esc(t)}</h2><div class="side">${x}<button type="button" class="icon" data-close aria-label="Schließen">${X}</button></div></div>`;
 const big=(l,k='amount',mode='decimal')=>`<div><label for="f-${k}">${l}</label><div class="big"><input id="f-${k}" inputmode="${mode}" autocomplete="off" placeholder="0,00" value="${esc(form.v[k])}"><span>€</span></div></div>`;
 const field=(k,l,type,x='')=>`<label for="f-${k}">${l}<input class="f" id="f-${k}" type="${type}" autocomplete="off" value="${esc(form.v[k])}" ${x}></label>`;
@@ -704,14 +708,21 @@ function build(){
     const x=free();
     h=top('Frei')+`<div class="hero"><b>${eur(x)}</b><p class="sub" style="margin-top:6px">${x<0?'Du hast mehr auf Ziele verteilt, als du hast. Nimm bei einem Ziel etwas heraus oder trag eine Einnahme ein.':'Dieses Geld gehört noch zu keinem Sparziel.'}</p></div>
     <div class="two"><button class="btn" data-dir="in" ${x>0&&goals().length?'':'disabled'}>Ziel zuordnen</button><button class="btn soft" data-dir="out" ${x>0?'':'disabled'}>Entnehmen</button></div>${flow().length?'<button class="set" data-act="adjust"><span>Stand abgleichen<span class="sub">Stimmt der Stand nicht mit deinem Konto überein?</span></span>'+NEXT+'</button>':''}`;
-  }else if(f.type==='fix'){
-    const d=docs.find(d=>d.id===f.id);if(!d)return shut();h=top('Korrektur')+`<div class="hero"><b>${signed(d.amount)}</b><span class="sub">Abgleich vom ${show(d.date,FULL)}</span></div><button class="del" data-drop>Löschen</button>`;
+  }else if(f.type==='undo'){
+    const l=journal().reverse(),row=x=>`<strong>${esc(x.t)}</strong><span class="sub">${[esc(x.name||''),x.v?eur(x.v):''].filter(Boolean).join(', ')||'&nbsp;'}</span>`;
+    h=top('Rückgängig')+(l.length?`<div><span class="sub">Letzte Änderung</span><p style="margin:4px 0 16px">${row(l[0]).replace('class="sub"','class="sub" style="display:block"')}</p><button class="btn" style="width:100%" data-undo="${esc(l[0].n)}">Rückgängig machen</button></div>`
+      +(l.length>1?`<div><h3>Davor</h3>${l.slice(1,10).map(x=>`<div class="row" style="grid-template-columns:minmax(0,1fr)"><span>${row(x)}</span></div>`).join('')}</div>`:'')
+      :'<p class="sub">Es gibt nichts mehr, das du rückgängig machen kannst.</p>')+'<p class="sub">Ältere Einträge kannst du bei den Bewegungen antippen und dort ändern oder löschen.</p>';
+  }else if(f.type==='entry'){
+    const d=docs.find(d=>d.id===f.id);if(!d)return shut();const g=allGoals().find(g=>g.id===(d.goal||d.debGoal)),ps=allGoals().filter(g=>parts(d)[g.id]),l=[['Datum',show(d.date,FULL)],...(d.kind==='income'?[['Kategorie',esc(catOf(d.cat).name)],...ps.map(g=>['Für '+esc(g.name),eur(parts(d)[g.id])])]:g?[['Sparziel',esc(g.name)]]:d.kind==='out'?[['Aus','Frei']]:[])];
+    h=top(titleOf(d))+`<div class="hero"><b class="${d.amount>0?'up':''}">${signed(d.amount)}</b></div><div class="facts">${l.map(([a,b])=>`<div><span>${a}</span><span>${b}</span></div>`).join('')}</div>
+    ${d.deb?'<button class="btn soft" data-drop>Abbuchung zurücknehmen</button><p class="sub">Danach ist der Termin wieder offen.</p>':`<div class="two">${canEdit(d)?'<button class="btn" data-change>Ändern</button>':''}<button class="btn soft bad" data-drop>Löschen</button></div><p class="sub">${d.kind==='income'&&ps.length?'Beim Löschen verschwindet der Betrag auch aus den Sparzielen.':'Nach dem Löschen ist es so, als hättest du das nie eingetragen.'}</p>`}`;
   }else if(f.type==='debt'){
     const d=debt(f.id);if(!d)return shut();const o=openOf(d),ps=pays(d.id),me=d.dir==='owe',end=o<=0;
     h=top(d.person,`<button type="button" class="icon" data-editdebt aria-label="Eintrag bearbeiten">${PEN}</button>`)+`<div class="hero"><span class="sub">${end?'Erledigt':me?'Du schuldest noch':'Du bekommst noch'}</span><b class="${end?'up':''}">${eur(end?d.amount:o)}</b><div class="bar ${end?'done':''}"><i style="width:${pct(d.amount-o,d.amount)}%"></i></div><span class="sub">${eur(d.amount-o)} von ${eur(d.amount)} zurückgezahlt</span>${d.note?`<span style="display:block;margin-top:10px;overflow-wrap:anywhere">${esc(d.note)}</span>`:''}${!end&&d.due?`<span class="sub" style="display:block">${dueLine(d)}</span>`:''}</div>
     ${end?'':`<button class="btn" data-pay>${me?'Zurückzahlen':'Rückzahlung erhalten'}</button>`}
     <h3>Verlauf</h3><div>${ps.map(p=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto 44px"><span><strong>Rückzahlung</strong><span class="sub">${show(p.date,FULL)}${p.cash||!debtsHome()?'':', ohne Stand'}</span></span><span class="r">−${eur(p.amount)}</span><button class="icon" data-rm="${esc(p.id)}" aria-label="Rückzahlung löschen">${X}</button></div>`).join('')}
-    <div class="row" style="grid-template-columns:minmax(0,1fr) auto"><span><strong>${me?'Geliehen':'Verliehen'}</strong><span class="sub">${show(d.date,FULL)}${d.cash||!debtsHome()?'':', ohne Stand'}</span></span><span class="r">${eur(d.amount)}</span></div></div>`;
+    <div class="row" style="grid-template-columns:minmax(0,1fr) auto"><span><strong>${me?'Geliehen':'Verliehen'}</strong><span class="sub">${show(d.date,FULL)}${d.cash||!debtsHome()?'':', ohne Stand'}</span></span><span class="r">${eur(d.amount)}</span></div></div><button class="del" data-drop>Eintrag löschen</button>`;
   }else{
     const g=docs.find(d=>d.id===f.id&&d.kind==='goal');if(!g)return shut();
     const s=savedIn(g),d=s>=g.target,ms=moves(g),pen=pending(g),late=behind(g);
@@ -750,7 +761,7 @@ async function book(g,c,a,date){
     if(y)await col.doc(key+'-f').set({kind:'out',amount:-y,name:'Abbuchung '+g.name,date,at,debGoal:g.id,...tag});
     await col.doc(g.id).set(next);
   }catch{return false}finally{busy=false}
-  toast(!a?'Übersprungen':REP[g.rep]?`Gebucht. Nächster Termin: ${when(cur(next))}`:`${g.name} ist geschafft`,()=>unbook(g.id,c));return true;
+  toast(!a?'Übersprungen':REP[g.rep]?`Gebucht. Nächster Termin: ${when(cur(next))}`:`${g.name} ist geschafft`,true);return true;
 }
 // Macht eine Abbuchung rückgängig: Buchungen weg, Termin wieder offen
 async function unbook(gid,c){
@@ -763,6 +774,7 @@ async function unbook(gid,c){
 function open(type,o={},focus=true){
   const v=o.v||(type==='income'?{amount:'',cat:view.cat||firstCat(),name:'',date:today(),split:{}}:type==='goal'?{target:'',name:'',start:'',...splitDue(),rep:'once',icon:''}:type==='in'?{first:o.goal||'',split:{}}:type==='base'||type==='adjust'?{amount:'',date:today()}:type==='regular'?{amount:'',name:'',cat:firstCat(),day:today(),rep:'monthly'}:type==='cat'?{name:'',icon:'stern',show:'yes'}:{amount:'',from:o.goal||'',use:'spent',to:'',name:'',date:today()});
   form={type,id:o.id,back:o.back,v};sheet();if(!form)return;
+  if(!VIEW(type))$('toast').hidden=true;
   if(!$('dlg').open)$('dlg').showModal();$('dlg').scrollTop=0;
   if(focus&&!VIEW(type)&&!o.id&&type!=='what')$('sheet').querySelector('.big input')?.focus();
 }
@@ -773,6 +785,9 @@ const editGoal=id=>{const g=allGoals().find(d=>d.id===id);if(g)open('goal',{id:g
 const newDebt=dir=>open('loan',{v:{dir,amount:'',person:'',note:'',cash:'no',date:today(),dm:'none',due:''}});
 const editDebt=id=>{const d=debt(id);if(d)open('loan',{id,v:{dir:d.dir,amount:plain(d.amount),person:d.person,note:d.note||'',cash:d.cash?'yes':'no',date:d.date,dm:d.due?'day':'none',due:d.due||''}})};
 const payForm=(id,back)=>{const d=debt(id);if(d)open('payoff',{v:{debt:id,amount:plain(openOf(d)),cash:debtsHome()||d.cash?'yes':'no',date:today()},back:back?{type:'debt',id}:null},false)};
+// Einzahlungen und Korrekturen lassen sich nur löschen, Abbuchungen nur zurücknehmen
+const canEdit=d=>!d.deb&&(d.kind==='income'||d.kind==='base'&&!d.fix||d.amount<0&&(d.kind==='out'||d.src!=='free'&&goals().some(g=>g.id===d.goal)));
+const change=id=>{const d=docs.find(x=>x.id===id);if(!d||!canEdit(d))return;if(d.kind==='income')editIncome(id);else if(d.kind==='base')open('base',{id,v:{amount:plain(d.amount),date:d.date}});else open('out',{id,v:{amount:plain(-d.amount),from:d.goal||'',use:'spent',to:'',name:d.name||'',date:d.date}})};
 const editIncome=id=>{const d=docs.find(x=>x.id===id);if(!d)return;open('income',{id,v:{amount:plain(d.amount),cat:d.cat,name:d.name||'',date:d.date,split:{...parts(d)}}})};
 const grid=(keys,draw,name,on)=>`<div class="icons">${keys.map(k=>`<button type="button" data-icon="${k}" aria-label="${name(k)}" aria-pressed="${on===k}">${draw(k)}</button>`).join('')}</div>`;
 const icons=()=>document.querySelectorAll('.icons button').forEach(b=>b.setAttribute('aria-pressed',(form.type==='cat'?form.v.icon:iconOf(form.v.name,form.v.icon))===b.dataset.icon));
@@ -802,6 +817,8 @@ $('sheet').addEventListener('click',e=>{
   else if('skip'in b.dataset){const g=allGoals().find(x=>x.id===form.v.goal);if(g){const c=form.v.occ;shut();book(g,c,0,today())}}
   else if('reopen'in b.dataset){const g=allGoals().find(x=>x.id===form.id),n={...rest(g),due:'',rep:'',paid:''};delete n.done;delete n.doneAmount;shut();col?.doc(g.id).set(n).catch(()=>toast('Das hat nicht geklappt'))}
   else if('drop'in b.dataset)remove(form.id);
+  else if(b.dataset.undo)undo(b.dataset.undo);
+  else if('change'in b.dataset)change(form.id);
   else if(b.dataset.n){const id=b.closest('.sl').dataset.s;assign(id,(alloc().o[id]||0)+ +b.dataset.n)}
   else if(k){form.v[k]=b.dataset.v;press();$('err').textContent='';if(k==='use')uses();if(k==='cash')cover();if(k==='dm')$('m-dd').hidden=form.v.dm!=='day';if(k==='typ'){const x=v=>v==='reserve';$('m-due').hidden=x(form.v.typ);$('m-res').hidden=!x(form.v.typ);document.querySelector('label[for=f-target]').textContent=x(form.v.typ)?'Mindestbestand':'Zielbetrag'}if(k==='mode'){for(const m of['day','month'])$('m-'+m).hidden=form.v.mode!==m;$('m-rep').hidden=form.v.mode==='none'}}
   else if('del'in b.dataset){if(form.type==='cat'){const k=form.id;shut();savePrefs({cats:prefs().cats.filter(c=>c.k!==k)})}else remove(form.id)}
@@ -811,7 +828,7 @@ $('sheet').addEventListener('click',e=>{
   else if('edit'in b.dataset)editGoal(form.id)
   else if(b.dataset.act)act(b.dataset.act);
   else if(b.dataset.sug){const d=freq()[b.dataset.sug];Object.assign(form.v,{amount:plain(d.amount),cat:d.cat,name:d.name||'',step:2,split:{}});form.v.split=byPlan();sheet()}
-  else if('noreg'in b.dataset){const x=regs().find(r=>r.id===form.v.reg),c=form.v.occ;shut();if(x)writeAll([{...x,paid:c}]).then(ok=>ok&&toast('Übersprungen',()=>writeAll([x])))}
+  else if('noreg'in b.dataset){const x=regs().find(r=>r.id===form.v.reg),c=form.v.occ;shut();if(x)writeAll([{...x,paid:c}]).then(ok=>ok&&toast('Übersprungen',true))}
   else if('later'in b.dataset)editGoal(form.v.goal)
   else if('editdebt'in b.dataset)editDebt(form.id);
   else if('shift'in b.dataset)editDebt(form.v.debt);
@@ -899,8 +916,8 @@ $('sheet').addEventListener('submit',async e=>{
     if(v.reg){const x=regs().find(r=>r.id===v.reg);if(x)await col.doc(x.id).set({...rest(x),paid:v.occ})}}catch(x){if(form===f){$('save').disabled=false;fail('Das wurde nicht gespeichert. Bitte versuch es noch einmal.')}return}
   if(form===f){if(f.back)open(f.back.type,{id:f.back.id});else shut()}
   const won=f.type==='goal'?[]:goals().filter(g=>savedIn(g)>=g.target&&!before.includes(g.id));
-  if(won.length)toast((won.length>1?'Ziele erreicht: ':'Ziel erreicht: ')+won.map(g=>g.name).join(', '),null,true);
-  if(clean)toast('Erledigt: '+clean,null,true);
+  if(won.length)toast((won.length>1?'Ziele erreicht: ':'Ziel erreicht: ')+won.map(g=>g.name).join(', '),true,true);
+  if(clean)toast('Erledigt: '+clean,true,true);
 });
 // Schnell nacheinander geänderte Einstellungen: jede baut auf der vorigen auf, auch wenn die noch unterwegs ist, und sie werden der Reihe nach gespeichert
 let wish=null,wishes=0,last=Promise.resolve();
@@ -951,10 +968,11 @@ function remind(id){
    'SUMMARY:'+x(`Abbuchung ${g.name}: ${real(g.target).replace(/\u00a0/g,' ')}`),'DESCRIPTION:Danach in der App bestätigen.','TRANSP:TRANSPARENT','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+x('Morgen: Abbuchung '+g.name),'TRIGGER:-PT15H','END:VALARM','END:VEVENT','END:VCALENDAR'].filter(Boolean);
   save(`Abbuchung ${g.name.replace(/[^\p{L}\p{N} _-]/gu,'').trim()||'Termin'}.ics`,l.map(t=>[...t].reduce((o,ch,i)=>o+(i&&i%36===0?'\r\n ':'')+ch,'')).join('\r\n')+'\r\n');
 }
-const paidIt=async id=>{const d=debt(id);if(!d||openOf(d)<=0)return;const p={id:uid('pay'),kind:'pay',debt:id,dir:d.dir,amount:openOf(d),date:today(),cash:debtsHome()||!!d.cash,at:Date.now()};if(await writeAll([p]))toast(debtsHome()?'Zurückgezahlt, dein Stand ist angepasst':'Rückzahlung eingetragen',()=>col.doc(p.id).delete().catch(()=>toast('Rückgängig hat nicht geklappt')))};
+const paidIt=async id=>{const d=debt(id);if(!d||openOf(d)<=0)return;const p={id:uid('pay'),kind:'pay',debt:id,dir:d.dir,amount:openOf(d),date:today(),cash:debtsHome()||!!d.cash,at:Date.now()};if(await writeAll([p]))toast(debtsHome()?'Zurückgezahlt, dein Stand ist angepasst':'Rückzahlung eingetragen',true)};
 const gotIt=(id,step)=>{const x=regs().find(r=>r.id===id);if(!x||!pending(x))return;const c=cur(x);open('income',{v:{amount:plain(x.amount),cat:x.cat,name:x.name||'',date:c<=today()?c:today(),split:{},reg:x.id,occ:c,step}},false);if(step===2){form.v.split=byPlan();sheet()}};
 let tt;
-function toast(t,undo,full){const el=$('toast');el.firstChild.textContent=t;const w=el.children[1];w.hidden=true;if(full){void w.offsetWidth;w.hidden=false}const b=el.lastElementChild;b.hidden=!undo;b.onclick=()=>{el.hidden=true;undo?.()};($('dlg').open?$('dlg'):document.body).append(el);el.hidden=false;clearTimeout(tt);tt=setTimeout(()=>el.hidden=true,6000)}
+// back: Knopf nimmt den Schritt zurück, der gerade geschrieben wird (true) oder diese Nummer hat
+function toast(t,back,full){const n=back===true?step?.n:back;if(step&&n)step.told=true;const el=$('toast');el.firstChild.textContent=t;const w=el.children[1];w.hidden=true;if(full){void w.offsetWidth;w.hidden=false}const b=el.lastElementChild;b.hidden=!n;b.onclick=()=>{el.hidden=true;undo(n)};($('dlg').open?$('dlg'):document.body).append(el);el.hidden=false;clearTimeout(tt);tt=setTimeout(()=>el.hidden=true,n?8000:6000)}
 // Was wäre in den Zielen nach dieser Änderung? Fehlt dort Geld, das schon ausgegeben ist, gleicht das freie Geld es aus.
 const uid=p=>p+'-'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 function level(gone,fresh=[]){
@@ -967,13 +985,13 @@ function level(gone,fresh=[]){
 const put=async l=>{for(const{id,...d}of l)await col.doc(id).set(d)};
 async function remove(id,stay){
   const d=docs.find(x=>x.id===id);if(!d||!col)return;
-  if(d.deb){if(!stay)shut();const was=await unbook(d.goal||d.debGoal,d.deb);if(was)toast('Abbuchung zurückgenommen, der Termin ist wieder offen',()=>writeAll(was));return}
+  if(d.deb){if(!stay)shut();if(await unbook(d.goal||d.debGoal,d.deb))toast('Abbuchung zurückgenommen, der Termin ist wieder offen',true);return}
   // Beim Löschen eines Ziels bleiben seine Buchungen und der Startbetrag erhalten: das Geld wird frei, der Stand bleibt gleich
   const x=d.reg&&regs().find(r=>r.id===d.reg&&r.paid===d.occ),gone=[d,...docs.filter(o=>d.other&&o.id!==d.id&&o.id.slice(0,-1)===d.id.slice(0,-1)&&o.other),...(d.kind==='debt'?pays(d.id):[])],keep=d.kind==='goal'&&d.start?col.doc():null;
   const even=d.kind==='goal'?[]:level(gone);
   if(!stay)shut();
   try{await put(even);if(keep)await keep.set({kind:'save',goal:id,amount:d.start,name:'Startbetrag '+d.name,date:localDay(d.at),at:d.at});for(const g of gone)await col.doc(g.id).delete();if(x)await col.doc(x.id).set({...rest(x),paid:d.prev||''})}catch{return toast('Löschen hat nicht geklappt')}
-  toast(d.kind==='goal'?'Ziel gelöscht, das Geld ist jetzt frei':d.kind==='income'?'Einnahme gelöscht':d.kind==='regular'?'Regelmäßige Einnahme gelöscht':d.kind==='debt'?(gone.length>1?'Eintrag mit Rückzahlungen gelöscht':'Eintrag gelöscht'):d.kind==='pay'?'Rückzahlung gelöscht':d.kind==='base'?titleOf(d)+' gelöscht':'Buchung gelöscht',async()=>{try{if(keep)await keep.delete();for(const e of even)await col.doc(e.id).delete();for(const{id,...r}of gone)await col.doc(id).set(r);if(x)await col.doc(x.id).set(rest(x))}catch{toast('Wiederherstellen hat nicht geklappt')}});
+  toast(d.kind==='goal'?'Ziel gelöscht, das Geld ist jetzt frei':d.kind==='income'?'Einnahme gelöscht':d.kind==='regular'?'Regelmäßige Einnahme gelöscht':d.kind==='debt'?(gone.length>1?'Eintrag mit Rückzahlungen gelöscht':'Eintrag gelöscht'):d.kind==='pay'?'Rückzahlung gelöscht':d.kind==='base'?titleOf(d)+' gelöscht':'Buchung gelöscht',true);
 }
 $('add').onclick=()=>DIR[view.p]?newDebt(view.p):open(view.p==='goals'?'goal':'income');$('addGoal').onclick=()=>open('goal');
 $('debtv').onclick=$('glist').onclick=$('done').onclick=$('planv').onclick=$('ahead').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
@@ -994,9 +1012,8 @@ $('q').oninput=e=>{query=e.target.value;limit=60;lists()};
 $('kindf').onclick=e=>{const f=e.target.dataset.f;if(f==null)return;kindF=f;kinds();lists()};
 $('list').onclick=e=>{const b=e.target.closest('button');if(!b)return;if('all'in b.dataset)go('moves');else if(b.id==='more'){limit+=100;lists()}else{
   const d=docs.find(x=>x.id===b.dataset.entry);if(!d)return;
-  if(d.kind==='income')editIncome(d.id);else if(d.kind==='debt'||d.kind==='pay')open('debt',{id:d.debt||d.id});else if(d.fix)open('fix',{id:d.id});else if(d.kind==='base')open('base',{id:d.id,v:{amount:plain(d.amount),date:d.date}});else if(d.kind==='goal')open('view',{id:d.id});
-  else if(d.amount<0&&(d.kind==='out'||goals().some(g=>g.id===d.goal)))open('out',{id:d.id,v:{amount:plain(-d.amount),from:d.goal||'',use:'spent',to:'',name:d.name||'',date:d.date}});
-  else if(allGoals().some(g=>g.id===d.goal))open('view',{id:d.goal})}};
+  if(d.kind==='debt'||d.kind==='pay')open('debt',{id:d.debt||d.id});else open(d.kind==='goal'?'view':'entry',{id:d.id})}};
+$('undo').onclick=()=>open('undo');
 $('take').onclick=()=>open('out');
 $('seg').onclick=e=>{const r=e.target.dataset.r;if(!r)return;range=r;off=0;try{localStorage.setItem('range',r)}catch{}overview()};
 $('prev').onclick=()=>{off--;overview()};$('next').onclick=()=>{if(off<0)off++;overview()};
@@ -1004,7 +1021,7 @@ let seen=today();document.addEventListener('visibilitychange',()=>{if(!document.
 
 // Wird mehr entnommen, als auf der Bank liegt, schrumpft der Bargeldanteil mit. Sonst käme er bei der nächsten Einzahlung falsch zurück.
 let trimT;
-function trimCash(){clearTimeout(trimT);trimT=setTimeout(()=>{if(busy)return trimCash();const l=goals().filter(g=>(g.cash||0)>cashOf(g));if(l.length&&col)writeAll(l.map(g=>({...g,cash:cashOf(g)})))},1200)}
+function trimCash(){clearTimeout(trimT);trimT=setTimeout(()=>{if(busy)return trimCash();const l=goals().filter(g=>(g.cash||0)>cashOf(g));if(l.length&&col){auto=true;writeAll(l.map(g=>({...g,cash:cashOf(g)})));auto=false}},1200)}
 
 /* Speicher: jeder Eintrag liegt einzeln im localStorage dieses Geräts, Schlüssel PRE + id.
    Die Adresse teilt sich den Speicher mit anderen Seiten desselben GitHub-Kontos, deshalb die Vorsilbe.
@@ -1013,9 +1030,55 @@ const PRE='einnahmen:e:',SAVED='einnahmen:gesichert';
 const note=t=>{$('note').textContent=t||'';$('note').hidden=!t};
 const readAll=()=>Object.keys(localStorage).filter(k=>k.startsWith(PRE)).sort().flatMap(k=>{try{return[{...JSON.parse(localStorage.getItem(k)),id:k.slice(PRE.length)}]}catch{return[]}});
 const refresh=()=>{docs=readAll();loaded=true;render();trimCash()};
+const byId=(a,b)=>a.id<b.id?-1:1;
+const swap=(id,raw)=>{docs=docs.filter(d=>d.id!==id);if(raw!=null)docs.push({...JSON.parse(raw),id});docs.sort(byId)};
 const local={doc:(id=uid('e'))=>({id,
-  async set(d){localStorage.setItem(PRE+id,JSON.stringify(d));await null;refresh()},
-  async delete(){localStorage.removeItem(PRE+id);await null;refresh()}})};
+  async set(d){const raw=JSON.stringify(d),was=localStorage.getItem(PRE+id);localStorage.setItem(PRE+id,raw);track(id,was,raw);swap(id,raw)},
+  async delete(){const was=localStorage.getItem(PRE+id);localStorage.removeItem(PRE+id);track(id,was,null);swap(id,null)}})};
+
+/* Rückgängig: Alles, was eine Aktion schreibt, ist ein Schritt. Gemerkt wird der Zustand davor, {Id: Text oder null}.
+   Schritte werden nur von hinten zurückgenommen, dann passt der Zustand davor immer genau. */
+const UNDO='einnahmen:undo',STEPS=30;
+let step=null,auto=false;
+const journal=()=>{try{return JSON.parse(localStorage.getItem(UNDO))||[]}catch{return[]}};
+const setJournal=l=>{try{localStorage.setItem(UNDO,JSON.stringify(l.slice(-STEPS)))}catch{localStorage.removeItem(UNDO)}};
+const catsOf=raw=>JSON.stringify(JSON.parse(raw||'{}').cats||[]);
+function track(id,was,now){
+  if(!step){step={n:uid('s'),b:{},a:{},auto};setTimeout(closeStep)}
+  // von den Einstellungen zählen nur die Kategorien, nicht die Schalter
+  if(was===now||id==='settings'&&catsOf(was)===catsOf(now))return;
+  if(!(id in step.b))step.b[id]=was;step.a[id]=now;
+}
+// Die Schreibvorgänge einer Aktion laufen ohne Pause durch, danach wird sie abgeschlossen und einmal gezeichnet
+function closeStep(){
+  const s=step;step=null;const ids=Object.keys(s.b);
+  if(ids.length){
+    const l=journal();
+    if(s.auto){const p=l.at(-1);if(p){for(const id of ids)if(!(id in p.b))p.b[id]=s.b[id];setJournal(l)}}
+    else{const x=label(s);setJournal([...l,{n:s.n,b:s.b,...x}]);if(!s.told&&!x.quiet)toast(x.t,s.n)}
+  }
+  render();if(!s.auto)trimCash();
+}
+const NOUN={income:'Einnahme',out:'Entnahme',regular:'Regelmäßige Einnahme',pay:'Rückzahlung'};
+const noun=d=>d.kind==='save'?d.deb?'Abbuchung':d.other||d.amount<0&&d.src==='free'?'Umbuchung':d.src==='free'?'Zuordnung':d.amount<0?'Entnahme':'Einzahlung':d.deb?'Abbuchung':d.kind==='base'?d.fix?'Korrektur':'Startstand':d.kind==='goal'?d.reserve?'Rücklage':'Sparziel':d.kind==='debt'?d.dir==='owe'?'Schuld':'Verliehenes':NOUN[d.kind];
+function label(s){
+  const l=Object.keys(s.b).map(id=>{const b=s.b[id]&&JSON.parse(s.b[id]),a=s.a[id]&&JSON.parse(s.a[id]);return{b,a,d:a||b}}).filter(x=>x.d);
+  const rank=x=>x.d.name==='Ausgleich'&&x.d.kind==='save'?9:x.d.kind==='goal'&&!x.a?0:x.d.kind==='debt'?1:['income','pay','out','base','save'].includes(x.d.kind)?2:3;
+  const x=[...l].sort((p,q)=>rank(p)-rank(q))[0],d=x.d,same=l.filter(y=>rank(y)===2&&y.d.kind===d.kind&&!y.a===!x.a);
+  const v=d.kind==='goal'?d.target:d.other?Math.abs(d.amount):d.kind==='save'||d.deb?Math.abs(l.reduce((t,y)=>rank(y)===2?t+y.d.amount:t,0)):Math.abs(d.amount||0);
+  const g=allGoals().find(g=>g.id===(d.goal||d.debGoal))?.name||'',name=d.deb?g:d.kind==='settings'?'':d.kind==='pay'?debt(d.debt)?.person||'':d.person||(d.kind==='income'||d.kind==='regular'?d.name||catOf(d.cat).name:d.kind==='save'?same.length>1&&!d.other?'':g:d.name||'');
+  return{t:d.kind==='settings'?'Kategorien geändert':noun(d)+(!x.b?d.kind==='goal'?' angelegt':' eingetragen':!x.a?d.deb?' zurückgenommen':' gelöscht':' geändert'),name,v,quiet:l.every(y=>y.b&&y.a&&y.d.kind==='goal'&&y.a.order!==y.b.order)};
+}
+// Nimmt den letzten Schritt zurück. Mit n nur, wenn es noch derselbe ist.
+function undo(n){
+  if(step)return;const l=journal(),s=l.pop();if(!s||n&&s.n!==n)return toast('Danach wurde schon etwas geändert. Du findest es unter „Rückgängig“ bei den Bewegungen.');
+  const put=(id,raw)=>raw==null?localStorage.removeItem(PRE+id):localStorage.setItem(PRE+id,raw),was={};
+  try{for(const[id,raw]of Object.entries(s.b)){
+    const now=localStorage.getItem(PRE+id);was[id]=now;
+    put(id,id==='settings'?JSON.stringify({...JSON.parse(now||'{}'),kind:'settings',cats:JSON.parse(raw||'{}').cats||[]}):raw)}
+  }catch{for(const id in was)put(id,was[id]);return toast('Rückgängig hat nicht geklappt')}
+  setJournal(l);refresh();toast('Rückgängig gemacht: '+s.t);
+}
 function connect(){
   try{localStorage.setItem('einnahmen:test','1');localStorage.removeItem('einnahmen:test');col=local;refresh()}
   catch{col=null;loaded=true;note('Speichern ist hier nicht möglich. Öffne die App in einem normalen Browserfenster, nicht im privaten Modus.');render()}
@@ -1050,7 +1113,7 @@ function parseBackup(t){
 // Ersetzt alles auf diesem Gerät. Klappt das Schreiben nicht ganz, kommt der alte Stand zurück.
 function restore(l){
   const old=readAll(),fill=x=>{for(const k of Object.keys(localStorage))if(k.startsWith(PRE))localStorage.removeItem(k);for(const{id,...d}of x)localStorage.setItem(PRE+id,JSON.stringify(d))};
-  try{fill(l);return true}catch{fill(old);return false}finally{refresh()}
+  try{fill(l);localStorage.removeItem(UNDO);return true}catch{fill(old);return false}finally{refresh()}
 }
 
 /* Installieren und Aktualisieren */
