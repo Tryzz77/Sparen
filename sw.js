@@ -1,6 +1,6 @@
 // Offline-Betrieb und Updates: Die Seite kommt immer zuerst frisch aus dem Netz.
 // Ohne Netz oder bei sehr langsamer Verbindung öffnet die zuletzt geladene Version.
-const CACHE = 'einnahmen-1';
+const CACHE = 'einnahmen-2';
 const FILES = ['./', 'inter.woff2', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 const WAIT = 2500;
 
