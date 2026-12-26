@@ -160,6 +160,7 @@ body{padding:var(--st) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left
 @media(max-width:639px){#dlg,#menu{padding-top:var(--st)}#sheet,#menu nav{padding-bottom:calc(28px + var(--sb))}}
 #tip{background:var(--soft);border-radius:14px;padding:12px 16px;font-size:15px;margin:8px 0 14px}#tip b{font-weight:600}
 .facts div{display:flex;justify-content:space-between;gap:16px;padding:13px 0;border-bottom:1px solid var(--line)}.facts span:first-child{color:var(--mute)}.facts span+span{flex:none;max-width:65%;overflow-wrap:anywhere;text-align:right;font-weight:500}.btn.bad{color:var(--bad)}
+#sheet #save{position:sticky;bottom:calc(16px + var(--sb));z-index:1;box-shadow:0 0 0 10px var(--bg),0 calc(16px + var(--sb)) 0 10px var(--bg)}#sheet #save~*{position:relative;z-index:2}#sheet #save:disabled{opacity:1;color:color-mix(in srgb,var(--bg) 50%,transparent)}
 textarea.f{height:120px;padding:12px 14px;resize:none;font-size:16px}
 </style>
 </head>
@@ -287,9 +288,9 @@ const localDay=t=>{const d=new Date(t||0);return iso(d.getFullYear(),d.getMonth(
 const balance=()=>flow().reduce((s,d)=>s+d.v,0);
 const free=()=>memo('free',()=>balance()-goals().reduce((s,g)=>s+savedIn(g),0));
 const home=()=>view.p==='home';
-const titleOf=d=>d.kind==='cash'?d.act==='ab'?'Abgehoben':d.act==='ein'?'Aufs Konto eingezahlt':'Bargeld angepasst':d.kind==='income'?d.name||catOf(d.cat).name:d.kind==='base'?d.fix?'Korrektur':'Startstand':d.kind==='start'?'Startbetrag':d.kind==='debt'?`Geliehen ${d.dir==='owe'?'von':'an'} ${d.person}`:d.kind==='pay'?`Rückzahlung ${d.dir==='owe'?'an':'von'} ${debt(d.debt)?.person||'gelöscht'}`:d.name||(d.v<0?'Entnahme':'Einzahlung');
+const titleOf=d=>d.kind==='gcash'?'Bargeld in '+d.name:d.kind==='cash'?d.act==='ab'?'Abgehoben':d.act==='ein'?'Aufs Konto eingezahlt':'Bargeld angepasst':d.kind==='income'?d.name||catOf(d.cat).name:d.kind==='base'?d.fix?'Korrektur':'Startstand':d.kind==='start'?'Startbetrag':d.kind==='debt'?`Geliehen ${d.dir==='owe'?'von':'an'} ${d.person}`:d.kind==='pay'?`Rückzahlung ${d.dir==='owe'?'an':'von'} ${debt(d.debt)?.person||'gelöscht'}`:d.name||(d.v<0?'Entnahme':'Einzahlung');
 // Bewegungen von Bargeld oder Konto, mit Abheben und Einzahlen
-const flowBy=l=>memo('flow'+l,()=>[...flow().map(d=>{const b=d.kind==='start'?(allGoals().find(g=>g.id===d.id)?.loc==='bar'?d.v:0):total(barOf(d));return{...d,v:l==='bar'?b:d.v-b}}),...docs.filter(d=>d.kind==='cash'&&d.act!=='auto').map(d=>({...d,v:(l==='bar'?1:-1)*total(barOf(d))}))].filter(d=>d.v).sort((a,b)=>b.date<a.date?-1:b.date>a.date?1:(b.at||0)-(a.at||0)));
+const flowBy=l=>memo('flow'+l,()=>[...flow().map(d=>{const b=d.kind==='start'?(allGoals().find(g=>g.id===d.id)?.loc==='bar'?d.v:0):total(barOf(d));return{...d,v:l==='bar'?b:d.v-b}}),...docs.filter(d=>d.kind==='cash'&&d.act!=='auto').map(d=>({...d,v:(l==='bar'?1:-1)*total(barOf(d))})),...goals().filter(g=>g.cash).map(g=>({id:g.id,kind:'gcash',name:g.name,date:localDay(g.at),at:g.at,v:(l==='bar'?1:-1)*g.cash}))].filter(d=>d.v).sort((a,b)=>b.date<a.date?-1:b.date>a.date?1:(b.at||0)-(a.at||0)));
 const entries=()=>view.p==='home'||view.p==='moves'?flow():memo('ent'+view.cat,()=>incomes().map(d=>({...d,v:d.amount})));
 const sum=(a,b)=>entries().reduce((s,d)=>d.date>=a&&d.date<=b?s+d.v:s,0);
 
@@ -300,12 +301,14 @@ function span(o){
   if(range==='y')return{a:iso(y+o,1,1),b:iso(y+o,12,31),name:'Jahr '+(y+o)};
   const all=entries();return{a:all.length?ds(dn(all.at(-1).date)-1):iso(y,m,1),b:t,name:'Gesamter Zeitraum'};
 }
+// Gerundet, damit Bargeld und Konto zusammen 100 % ergeben
+const share=x=>{const b=balance(),q=Math.round(cash().bar/b*100),n=pot==='bar'?q:100-q;return x>0&&n<1?'Weniger als 1':x<b&&n>99?'Über 99':n};
 // Nur Bargeld oder nur Konto: Summe und in welchen Töpfen es liegt
 function potView(){
   const m=cash(),x=m[pot],bar=pot==='bar',all=[['free','Frei',free()],...goals().map(g=>[g.id,g.name,Math.max(0,savedIn(g)),g])].map(([id,n,s,g])=>({id,n,g,v:bar?m.c[id]:s-m.c[id]})).filter(o=>o.v);
   plot=null;$('when').textContent=bar?'Bargeld':'Auf dem Konto';$('prev').hidden=$('next').hidden=true;setTotal(x);
-  $('delta').innerHTML=balance()>0&&x>=0?`${x>0&&!pct(x,balance())?'Weniger als 1':pct(x,balance())} % von ${eur(balance())}`:`Stand insgesamt ${eur(balance())}`;
-  $('by').innerHTML=`<h3>${bar?'Wo dein Bargeld steckt':'Wo dein Kontogeld steckt'}</h3>${all.map(o=>`<button class="row" ${o.g?`data-goal="${esc(o.id)}"`:'data-free'}><span class="av">${o.g?gicon(o.g):WALLET}</span><span><strong>${esc(o.n)}</strong><span class="bar"><i style="width:${pct(o.v,x)}%"></i></span></span><span class="r"><strong ${o.v<0?'class="bad"':''}>${eur(o.v)}</strong></span></button>`).join('')||`<p class="empty">${bar?'Du hast gerade kein Bargeld eingetragen.':'Auf dem Konto ist gerade nichts.'}</p>`}
+  $('delta').innerHTML=balance()>0&&x>=0?`${share(x)} % von ${eur(balance())}`:`Stand insgesamt ${eur(balance())}`;
+  $('by').innerHTML=`<h3>${bar?'Wo dein Bargeld steckt':'Wo dein Kontogeld steckt'}</h3>${all.map(o=>`<button class="row goal" ${o.g?`data-goal="${esc(o.id)}"`:'data-free'}><span class="av">${o.g?gicon(o.g):WALLET}</span><span><span class="l"><strong>${esc(o.n)}</strong><span ${o.v<0?'class="bad"':''}>${eur(o.v)}</span></span><span class="bar"><i style="width:${pct(o.v,x)}%"></i></span></span></button>`).join('')||`<p class="empty">${bar?'Du hast gerade kein Bargeld eingetragen.':'Auf dem Konto ist gerade nichts.'}</p>`}
   <div class="two" style="margin-top:14px"><button class="btn soft" data-mv="ab" ${m.konto>0?'':'disabled'}>Abheben</button><button class="btn soft" data-mv="ein" ${m.bar>0?'':'disabled'}>Aufs Konto</button></div>
   ${balance()>0?`<button class="more" data-bars>Aufteilung korrigieren</button>`:''}`;
 }
@@ -572,7 +575,7 @@ function debtView(){
 function setView(){
   if(view.p!=='settings')return;const on=!!prefs().hide;
   $('setv').innerHTML=`<button class="set" role="switch" aria-checked="${on}" data-hide><span>Beträge verbergen<span class="sub">Geht auch mit einem Tipp auf den Stand</span></span><span class="sw"><i></i></span></button>
-  <button class="set" data-adjust><span>Stand abgleichen<span class="sub">Echten Kontostand eingeben, die App bucht den Unterschied</span></span>${NEXT}</button>
+  <button class="set" data-adjust><span>Stand abgleichen<span class="sub">Echtes Bargeld und Kontostand eingeben, die App bucht den Unterschied</span></span>${NEXT}</button>
   ${debtSwitch().replace('In der Übersicht einrechnen','Schulden in der Übersicht einrechnen')}
   <div class="head" style="margin-top:30px"><h2>Kategorien</h2><button class="link" data-cat="">Hinzufügen</button></div>
   ${cats().map(c=>`<button class="row" data-cat="${esc(c.k)}" ${c.hide?'style="opacity:.55"':''}><span class="av">${pic(c.icon)}</span><span><strong>${esc(c.name)}</strong>${c.hide?'<span class="sub">Ausgeblendet</span>':''}</span>${PEN}</button>`).join('')}
@@ -583,7 +586,7 @@ function setView(){
   <button class="set" data-csv="moves"><span>Alle Einträge als Tabelle</span>${LOAD}</button><button class="set" data-csv="goals"><span>Alle Sparziele als Tabelle</span>${LOAD}</button><button class="set" data-csv="debts"><span>Schulden und Verliehenes als Tabelle</span>${LOAD}</button>`;
 }
 function lists(){
-  $('undo').hidden=!loaded||!journal().length;
+  $('undo').hidden=!loaded||!journal().length;$('lh').parentElement.hidden=view.p==='moves'&&$('undo').hidden;
   ahead();planView();regView();debtView();setView();
   const gs=goals().map(g=>({g,s:savedIn(g)})),n=gs.filter(o=>o.s>=o.g.target).length,top3=home()?gs.slice(0,3):gs;
   $('gsum').textContent=gs.length&&!home()?(n===gs.length?(n===1?'Dein Ziel ist erreicht':`Alle ${n} Ziele erreicht`):`${n} von ${gs.length} erreicht`):'';
@@ -599,10 +602,10 @@ function lists(){
   $('list').innerHTML=all.slice(0,limit).map(d=>{const k=d.date.slice(0,7),g=d.goal&&docs.find(x=>x.kind==='goal'&&x.id===d.goal);let h='';if(k!==m&&!home()){m=k;h=`<div class="month"><span>${show(d.date,MON)}</span><span>${signed(sums[k])}</span></div>`}
    const inc=d.kind==='income',t=titleOf(d);
    const ps=allGoals().filter(x=>parts(d)[x.id]);
-   const sub=inc?(ps.length?eur(ps.reduce((s,x)=>s+parts(d)[x.id],0))+(ps.length===1?' für '+ps[0].name:` auf ${ps.length} Ziele`):''):d.kind==='cash'?'':d.kind==='start'?d.name:d.kind==='base'?'':d.kind==='out'?'aus Frei':d.kind==='debt'||d.kind==='pay'?DIR[d.dir].title:g?g.name:'Gelöschtes Ziel';
-   return h+`<button class="row" data-entry="${esc(d.id)}"><span class="av">${inc?pic(catOf(d.cat).icon):d.kind==='base'||d.kind==='cash'?WALLET:d.kind==='debt'||d.kind==='pay'?PEOPLE:d.v<0?MINUS:PLUS}</span><span><strong>${esc(t)}</strong><span class="sub">${show(d.date,DAY)}${sub?', '+esc(sub):''}</span></span><span class="r"><strong class="${d.v>0?'up':''}">${signed(d.v)}</strong></span></button>`}).join('')
+   const sub=inc?(ps.length?eur(ps.reduce((s,x)=>s+parts(d)[x.id],0))+(ps.length===1?' für '+ps[0].name:` auf ${ps.length} Ziele`):''):d.kind==='cash'||d.kind==='gcash'?'':d.kind==='start'?d.name:d.kind==='base'?'':d.kind==='out'?'aus Frei':d.kind==='debt'||d.kind==='pay'?DIR[d.dir].title:g?g.name:'Gelöschtes Ziel';
+   return h+`<button class="row" data-entry="${esc(d.id)}"><span class="av">${inc?pic(catOf(d.cat).icon):d.kind==='base'||d.kind==='cash'||d.kind==='gcash'?WALLET:d.kind==='debt'||d.kind==='pay'?PEOPLE:d.v<0?MINUS:PLUS}</span><span><strong>${esc(t)}</strong><span class="sub">${show(d.date,DAY)}${sub?', '+esc(sub):''}</span></span><span class="r"><strong class="${d.v>0?'up':''}">${signed(d.v)}</strong></span></button>`}).join('')
    +(all.length>limit?'<button class="btn soft" id="more" style="width:100%;margin-top:12px">Ältere anzeigen</button>':'')+(home()&&total>3?'<button class="more" data-all>Alle Bewegungen anzeigen</button>':'')
-   ||(view.p==='moves'&&(query||kindF)?'<p class="empty">Dazu wurde nichts gefunden.</p>':loaded&&view.cat?`<p class="empty">Noch keine Einnahmen in der Kategorie ${esc(catOf(view.cat).name)}.</p>`:loaded&&home()&&pot!=='all'?`<p class="empty">Noch keine Bewegungen mit ${pot==='bar'?'Bargeld':'Kontogeld'}.</p>`:loaded?'<p class="empty">Noch nichts eingetragen.</p>':'<p class="empty">Lädt …</p>');
+   ||(view.p==='moves'&&(query||kindF)?`<p class="empty">${!query&&LOC[kindF]?`Noch keine Bewegungen mit ${kindF==='bar'?'Bargeld':'Kontogeld'}.`:'Dazu wurde nichts gefunden.'}</p>`:loaded&&view.cat?`<p class="empty">Noch keine Einnahmen in der Kategorie ${esc(catOf(view.cat).name)}.</p>`:loaded&&home()&&pot!=='all'?`<p class="empty">Noch keine Bewegungen mit ${pot==='bar'?'Bargeld':'Kontogeld'}.</p>`:loaded?'<p class="empty">Noch nichts eingetragen.</p>':'<p class="empty">Lädt …</p>');
 }
 /* Menü */
 const CHEV=ic('<path d="M6 9l6 6 6-6"/>');
@@ -731,7 +734,7 @@ function build(){
     h=top('Rückzahlung')+`<p>${d.dir==='owe'?'Du zahlst an ':'Du bekommst von '}${esc(d.person)}, offen sind ${eur(openOf(d))}</p>`+big('Betrag')+`<div ${debtsHome()?'':'hidden'}><span class="lab">Soll sich dein Stand ändern?</span>${chips('cash',[['yes',d.dir==='owe'?'Ja, abziehen':'Ja, dazu'],['no','Nein']])}<p class="sub" id="debtinfo" style="margin-top:8px"></p></div>`+locPick('Bargeld oder Konto?',debtsHome()&&v.cash==='yes'?'':'hidden')+field('date','Datum','date',`max="${today()}"`)+foot('Rückzahlung eintragen')+(d.due?'<button type="button" class="btn soft" data-shift>Termin verschieben</button>':'');
   }else if(f.type==='where'){
     const g=goals().find(d=>d.id===v.goal);if(!g)return shut();const banks=[...new Set(allGoals().map(x=>x.bank).filter(Boolean))];
-    h=top('Bargeld und Bank')+`<p>${esc(g.name)}, ${eur(Math.max(0,savedIn(g)))} gespart</p>`+(savedIn(g)>0?big('Wie viel davon ist Bargeld?','cash')+'<p class="sub" id="split"></p>':'<p class="sub">Sobald du etwas gespart hast, kannst du hier den Bargeldanteil eingeben.</p>')
+    h=top('Bargeld und Konto')+`<p>${esc(g.name)}, ${eur(Math.max(0,savedIn(g)))} gespart</p>`+(savedIn(g)>0?big('Wie viel davon ist Bargeld?','cash')+'<p class="sub" id="split"></p>':'<p class="sub">Sobald du etwas gespart hast, kannst du hier den Bargeldanteil eingeben.</p>')
     +field('bank','Name der Bank','text','maxlength="40" placeholder="z. B. Sparkasse" list="banks"')+`<datalist id="banks">${banks.map(b=>`<option value="${esc(b)}">`).join('')}</datalist>`+foot('Speichern');
   }else if(f.type==='what'){
     const g=goals().find(d=>d.id===v.goal);if(!g)return shut();
@@ -763,8 +766,8 @@ function build(){
     +`<div id="m-out" ${v.from&&v.use!=='spent'?'hidden':''} class="pair">${field('name','Wofür? (optional)','text','maxlength="60"')}${field('date','Datum','date',`max="${today()}"`)}</div>`+foot('Speichern');
   }else if(f.type==='free'){
     const x=free();
-    h=top('Frei')+`<div class="hero"><b>${eur(x)}</b><p class="sub" style="margin-top:6px">${x<0?'Du hast mehr auf Ziele verteilt, als du hast. Nimm bei einem Ziel etwas heraus oder trag eine Einnahme ein.':'Dieses Geld gehört noch zu keinem Sparziel.'}</p>${x>0?`<p class="sub">${eur(freeBy('bar'))} bar · ${eur(freeBy('konto'))} Konto</p>`:''}</div>
-    <div class="two"><button class="btn" data-dir="in" ${x>0&&goals().length?'':'disabled'}>Ziel zuordnen</button><button class="btn soft" data-dir="out" ${x>0?'':'disabled'}>Entnehmen</button></div>${flow().length?'<button class="set" data-act="adjust"><span>Stand abgleichen<span class="sub">Stimmt der Stand nicht mit deinem Konto überein?</span></span>'+NEXT+'</button>':''}`;
+    h=top('Frei')+`<div class="hero"><b>${eur(x)}</b><p class="sub" style="margin-top:6px">${x<0?'Du hast mehr auf Ziele verteilt, als du hast. Nimm bei einem Ziel etwas heraus oder trag eine Einnahme ein.':'Dieses Geld gehört noch zu keinem Sparziel.'}</p>${x>0?`<p class="sub">${[['bar','bar'],['konto','Konto']].filter(([l])=>freeBy(l)>0).map(([l,t])=>eur(freeBy(l))+' '+t).join(' · ')}</p>`:''}</div>
+    <div class="two"><button class="btn" data-dir="in" ${x>0&&goals().length?'':'disabled'}>Ziel zuordnen</button><button class="btn soft" data-dir="out" ${x>0?'':'disabled'}>Entnehmen</button></div>${flow().length?'<button class="set" data-act="adjust"><span>Stand abgleichen<span class="sub">Stimmt der Stand nicht mit deinem echten Geld überein?</span></span>'+NEXT+'</button>':''}`;
   }else if(f.type==='undo'){
     const l=journal().reverse(),row=x=>`<strong>${esc(x.t)}</strong><span class="sub">${[esc(x.name||''),x.v?eur(x.v):''].filter(Boolean).join(', ')||'&nbsp;'}</span>`;
     h=top('Rückgängig')+(l.length?`<div><span class="sub">Letzte Änderung</span><p style="margin:4px 0 16px">${row(l[0]).replace('class="sub"','class="sub" style="display:block"')}</p><button class="btn" style="width:100%" data-undo="${esc(l[0].n)}">Rückgängig machen</button></div>`
@@ -787,11 +790,11 @@ function build(){
     :top(g.name,`<button type="button" class="icon" data-edit aria-label="Ziel bearbeiten">${PEN}</button>`)+`<div class="hero"><span class="sub">${g.reserve?'In der Rücklage':d?'Ziel erreicht':'Es fehlen noch'}</span><b class="${d&&!g.reserve?'up':''}">${eur(d||g.reserve?s:g.target-s)}</b><div class="bar ${d?'done':''}"><i style="width:${pct(s,g.target)}%"></i></div>${g.reserve?`<span class="${d?'sub':'bad'}">${d?'Mindestens '+eur(g.target)+' bleiben hier':esc(hint(g,s))+' von '+eur(g.target)}</span>`:`<span class="sub">${eur(s)} von ${eur(g.target)} gespart, ${pct(s,g.target)} %</span>`}${g.due?`<span style="display:block;margin-top:10px">${esc(dueText(g))}</span>`:''}${g.pause?'<span class="sub">Pausiert, zählt nicht im Plan</span>':!d&&g.due&&!pen?`<span class="sub">${late?`<b class="late">${eur(late)} hinter Plan</b>, ab jetzt ${eur(plan(g).rate)} im Monat`:`${g.rep==='monthly'?'Dafür':'Im Plan,'} ${eur(plan(g).rate)} im Monat`}</span>`:''}</div>
     <button class="card" style="margin:0" data-act="where"><span class="l"><span>Bargeld</span><span>${eur(cashOf(g))}</span></span><span class="l" style="margin:8px 0 6px"><span>${esc(bankOf(g))}</span><span>${eur(Math.max(0,s)-cashOf(g))}</span></span><span class="sub">${g.bank?'Aufteilung ändern':'Aufteilung ändern oder Bank eintragen'}</span></button>
     ${pen?`<button class="btn" data-debit>Abbuchung bestätigen</button>`:''}
-    <div class="two"><button class="btn ${pen?'soft':''}" data-dir="in">Einzahlen</button><button class="btn soft" data-dir="out" ${s>0?'':'disabled'}>Entnehmen</button></div>
-    <div class="chips" style="margin-top:0">${!d&&!g.reserve&&!pen?'<button data-act="what">Was wäre wenn</button>':''}${g.due?'<button data-act="ics">Kalender</button>':''}${s>0?'<button data-act="move">Abheben oder einzahlen</button>':''}${g.due||g.pause?`<button data-act="pause">${g.pause?'Fortsetzen':'Pausieren'}</button>`:''}</div>`;
+    <div class="two"><button class="btn ${pen?'soft':''}" data-dir="in">Zuordnen</button><button class="btn soft" data-dir="out" ${s>0?'':'disabled'}>Entnehmen</button></div>
+    <div class="chips" style="margin-top:0">${!d&&!g.reserve&&!pen?'<button data-act="what">Was wäre wenn</button>':''}${g.due?'<button data-act="ics">Kalender</button>':''}${s>0?`<button data-act="move">${cashOf(g)>=s?'Aufs Konto':'Abheben'}</button>`:''}${g.due||g.pause?`<button data-act="pause">${g.pause?'Fortsetzen':'Pausieren'}</button>`:''}</div>`;
     h+=`${ms.length||g.start?'<h3>Verlauf</h3>':''}
-    <div>${ms.map(m=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto ${m.kind==='save'?'44px':''}"><span><strong>${m.kind==='income'?'Aus '+esc(titleOf(m)):m.other?(m.v>0?'Von ':'Zu ')+esc(allGoals().find(x=>x.id===m.other)?.name||'gelöschtem Ziel'):m.src==='free'?(m.v>0?'Aus':'Zu')+' „Frei“':esc(m.name)||(m.v>0?'Einzahlung':'Entnahme')}</strong><span class="sub">${show(m.date,FULL)}</span></span><span class="r">${m.v>0?'+':'−'}${eur(Math.abs(m.v))}</span>${m.kind==='save'?`<button class="icon" data-rm="${esc(m.id)}" aria-label="Buchung löschen">${X}</button>`:''}</div>`).join('')}
-    ${g.start?`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><strong>Startbetrag</strong><span class="r">+${eur(g.start)}</span></div>`:''}</div>
+    <div>${ms.slice(0,60).map(m=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto ${m.kind==='save'?'44px':''}"><span><strong>${m.kind==='income'?'Aus '+esc(titleOf(m)):m.other?(m.v>0?'Von ':'Zu ')+esc(allGoals().find(x=>x.id===m.other)?.name||'gelöschtem Ziel'):m.src==='free'?(m.v>0?'Aus':'Zu')+' „Frei“':esc(m.name)||(m.v>0?'Einzahlung':'Entnahme')}</strong><span class="sub">${show(m.date,FULL)}</span></span><span class="r">${m.v>0?'+':'−'}${eur(Math.abs(m.v))}</span>${m.kind==='save'?`<button class="icon" data-rm="${esc(m.id)}" aria-label="Buchung löschen">${X}</button>`:''}</div>`).join('')}
+    ${ms.length>60?`<p class="sub">${ms.length-60} ältere Buchungen findest du bei den Bewegungen.</p>`:''}${g.start?`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><strong>Startbetrag</strong><span class="r">+${eur(g.start)}</span></div>`:''}</div>
     ${g.done?'<button class="btn soft" data-reopen>Ziel wieder öffnen</button><button class="del" data-drop>Löschen</button>':''}`;
   }
   $('sheet').innerHTML=VIEW(f.type)?h:`<form class="in" style="padding:0" novalidate>${h}</form>`;paint();cover();if(f.type==='what')tryOut();
@@ -807,9 +810,10 @@ const cover=clear(()=>{
   if($('diff')){const a=bothOf(form.v),x=a-balance();$('diff').textContent=!(a>=0)?`In der App stehen ${eur(balance())}.`:x?`In der App stehen ${eur(balance())}. Gebucht wird eine Korrektur von ${signed(x)}.`:'Der Stand stimmt genau.'}
   if($('debtinfo')){const v=form.v,a=cents(v.amount)||0,pay=form.type==='payoff',dir=pay?debt(v.debt)?.dir:v.dir,old=docs.find(d=>d.id===form.id),x=debtFlow({dir,kind:pay?'pay':'debt',amount:a})-(old?.cash?debtFlow(old):0);
     $('debtinfo').textContent=v.cash!=='yes'?(pay?'Dein Stand bleibt gleich, zum Beispiel wenn ihr anders verrechnet habt.':'Dein Stand bleibt gleich, zum Beispiel weil der Betrag schon berücksichtigt ist oder jemand direkt bezahlt hat.'):a?`Dein Stand ist danach ${eur(balance()+x)}.`+(free()+x<0&&x<0?' So viel ist gerade nicht frei.':''):''}
-  if($('split')){const g=goals().find(x=>x.id===form.v.goal),s=savedIn(g),a=form.v.cash.trim()?cents(form.v.cash):0;$('split').textContent=!(a>=0)?'':a>s?`Mehr als die ${eur(s)} in diesem Ziel.`:`Auf der Bank liegen dann ${eur(s-a)}.`}
-  if(form?.type!=='debit'||!$('cover'))return;const g=allGoals().find(x=>x.id===form.v.goal),a=cents(form.v.amount)||0,s=Math.max(0,savedIn(g)),x=Math.min(a,s),y=a-x;
+  if($('split')){const g=goals().find(x=>x.id===form.v.goal),s=savedIn(g),a=form.v.cash.trim()?cents(form.v.cash):0;$('split').textContent=!(a>=0)?'':a>s?`Mehr als die ${eur(s)} in diesem Ziel.`:`Auf dem Konto liegen dann ${eur(s-a)}.`}
+  if(form?.type!=='debit'||!$('cover'))return;const g=allGoals().find(x=>x.id===form.v.goal),a=cents(form.v.amount)||0,s=Math.max(0,savedIn(g)),x=Math.min(a,s),y=a-x,z=form.v.loc==='konto'?Math.min(cashOf(g),cashOf(g)-(REP[g.rep]?s-x:0)):0;
   $('cover').textContent=!a?'':y?`${eur(x)} kommen aus dem Ziel, ${eur(y)} aus dem freien Geld.`+(y>free()?' So viel ist gerade nicht frei.':''):s>a?(REP[g.rep]?`${eur(s-a)} bleiben im Ziel für die nächste Abbuchung.`:`${eur(s-a)} werden wieder frei.`):REP[g.rep]?'Danach beginnt das Ziel wieder bei null.':'Danach ist das Ziel geschafft.';
+  if(a&&z>0)$('cover').textContent+=` Das Bargeld aus dem Ziel (${eur(z)}) wird dafür frei.`;
 });
 const debitForm=id=>{const g=goals().find(x=>x.id===id);if(!g)return;const c=cur(g);open('debit',{v:{goal:id,occ:c,amount:plain(g.target),date:c.length===10&&c<=today()?c:today()}})};
 const rest=({id,...r})=>r;
@@ -824,7 +828,7 @@ async function book(g,c,a,date,loc='konto'){
     if(y)await col.doc(key+'-f').set({kind:'out',amount:-y,name:'Abbuchung '+g.name,date,at,debGoal:g.id,...tag});
     await col.doc(g.id).set(next);
   }catch{return false}finally{busy=false}
-  toast(!a?'Übersprungen':REP[g.rep]?`Gebucht. Nächster Termin: ${when(cur(next))}`:`${g.name} ist geschafft`,true);return true;
+  toast(!a?'Übersprungen':REP[g.rep]?`${loc==='bar'?'Bar bezahlt':'Vom Konto gebucht'}. Nächster Termin: ${when(cur(next))}`:`${g.name} ist geschafft`,true);return true;
 }
 // Macht eine Abbuchung rückgängig: Buchungen weg, Termin wieder offen
 async function unbook(gid,c){
@@ -1080,7 +1084,7 @@ $('add').onclick=()=>DIR[view.p]?newDebt(view.p):open(view.p==='goals'?'goal':'i
 $('debtv').onclick=$('glist').onclick=$('done').onclick=$('planv').onclick=$('ahead').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if('all'in d)go('goals');else if('dhome'in d)savePrefs({debtsHome:!debtsHome()});else if(d.dbt)open('debt',{id:d.dbt});else if(d.debts)go(d.debts);else if(d.paid)paidIt(d.paid);else if(d.payx)payForm(d.payx);else if('moredebts'in d){limit+=100;lists()}else if('barask'in d)barsForm();else if('barno'in d)savePrefs({barAsk:true});else if(d.recap)savePrefs({recap:d.recap});else if(d.got)gotIt(d.got,2);else if(d.gotx)gotIt(d.gotx,1);else if(d.up)lift(d.up);else if(d.pause)pauseGoal(d.pause);else if('bydate'in d)byDate();else if('plan'in d)go('plan');else if(d.step)open(d.step);else if(d.debit)debitForm(d.debit);
   else if(d.yes){const g=goals().find(x=>x.id===d.yes);if(!g||!pending(g))return;
-    if(savedIn(g)<g.target||cash().konto<g.target)return debitForm(g.id); // Geld im Ziel oder auf dem Konto reicht nicht: erst zeigen, woher es kommt
+    if(savedIn(g)<g.target||cashOf(g)||cash().konto<g.target)return debitForm(g.id); // Geld reicht nicht oder liegt bar: erst zeigen, woher es kommt
     b.disabled=true;const c=cur(g);if(!await book(g,c,g.target,c.length===10?c:today())){b.disabled=false;toast('Das wurde nicht gespeichert. Bitte versuch es noch einmal.')}}
   else if(d.goal)open('view',{id:d.goal})};
 $('pots').onclick=e=>{const l=e.target.dataset.l;if(!l)return;pot=l;off=0;render()};
@@ -1154,7 +1158,7 @@ function label(s){
   const x=[...l].sort((p,q)=>rank(p)-rank(q))[0],d=x.d,same=l.filter(y=>rank(y)===2&&y.d.kind===d.kind&&!y.a===!x.a);
   const v=d.kind==='goal'?d.target:d.other?Math.abs(d.amount):d.kind==='save'||d.deb?Math.abs(l.reduce((t,y)=>rank(y)===2?t+y.d.amount:t,0)):Math.abs(d.amount||0);
   const g=allGoals().find(g=>g.id===(d.goal||d.debGoal))?.name||'',name=d.deb?g:d.kind==='settings'?'':d.kind==='pay'?debt(d.debt)?.person||'':d.person||(d.kind==='income'||d.kind==='regular'?d.name||catOf(d.cat).name:d.kind==='save'?same.length>1&&!d.other?'':g:d.name||'');
-  return{t:d.kind==='settings'?'Kategorien geändert':noun(d)+(!x.b?d.kind==='goal'?' angelegt':' eingetragen':!x.a?d.deb?' zurückgenommen':' gelöscht':' geändert'),name,v,quiet:l.every(y=>y.b&&y.a&&y.d.kind==='goal'&&y.a.order!==y.b.order)};
+  return{t:d.kind==='cash'&&d.act==='fix'&&x.a?'Aufteilung gespeichert':d.kind==='settings'?'Kategorien geändert':noun(d)+(!x.b?d.kind==='goal'?' angelegt':' eingetragen':!x.a?d.deb?' zurückgenommen':' gelöscht':' geändert'),name,v,quiet:l.every(y=>y.b&&y.a&&y.d.kind==='goal'&&y.a.order!==y.b.order)};
 }
 // Nimmt den letzten Schritt zurück. Mit n nur, wenn es noch derselbe ist.
 function undo(n){
