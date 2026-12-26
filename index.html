@@ -161,6 +161,11 @@ body{padding:var(--st) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left
 #tip{background:var(--soft);border-radius:14px;padding:12px 16px;font-size:15px;margin:8px 0 14px}#tip b{font-weight:600}
 .facts div{display:flex;justify-content:space-between;gap:16px;padding:13px 0;border-bottom:1px solid var(--line)}.facts span:first-child{color:var(--mute)}.facts span+span{flex:none;max-width:65%;overflow-wrap:anywhere;text-align:right;font-weight:500}.btn.bad{color:var(--bad)}
 #sheet #save{position:sticky;bottom:calc(16px + var(--sb));z-index:1;box-shadow:0 0 0 10px var(--bg),0 calc(16px + var(--sb)) 0 10px var(--bg)}#sheet #save~*{position:relative;z-index:2}#sheet #save:disabled{opacity:1;color:color-mix(in srgb,var(--bg) 50%,transparent)}
+/* Betrag eingeben: Auf niedrigen Bildschirmen rückt alles zusammen, damit die Tasten ganz zu sehen sind */
+@media(max-height:880px) and (max-width:639px){.catline .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-left:-20px;margin-right:-20px;padding:0 20px}.catline .chips::-webkit-scrollbar{display:none}.catline .chips button{flex:none}}
+@media(max-height:740px) and (max-width:639px){#sheet form:has(.pads){gap:14px}.pads{gap:2px}.pads button{height:44px}}
+@media(max-height:620px) and (max-width:639px){#sheet form:has(.pads){gap:10px}form:has(.pads) .once{display:none}}
+.half{flex-wrap:nowrap;margin-top:-6px}.half button{flex:1;text-align:center}
 textarea.f{height:120px;padding:12px 14px;resize:none;font-size:16px}
 </style>
 </head>
@@ -689,7 +694,8 @@ const paint=clear(()=>{
 });
 function assign(id,x){const{o,left}=alloc();form.v.split={...o,[id]:Math.max(0,Math.min((o[id]||0)+left,x))};form.v.touched=true;paint();$('err').textContent=''}
 const opts=(x,amt)=>goals().map(g=>`<option value="${esc(g.id)}" ${g.id===x?'selected':''}>${esc(g.name)}${amt?` (${eur(savedIn(g))})`:''}</option>`).join('');
-const locPick=(t,x='')=>`<div id="m-loc" ${x}><span class="lab">${t}</span>${chips('loc',Object.entries(LOC))}<p class="sub" id="lochint"></p></div>`;
+const INLOC={bar:'Bargeld',konto:'Überweisung'};
+const locPick=(t,x='',names=LOC)=>`<div id="m-loc" ${x}><span class="lab">${t}</span>${chips('loc',Object.entries(names))}<p class="sub" id="lochint"></p></div>`;
 const catChips=v=>chips('cat',cats().filter(c=>!c.hide||c.k===v.cat).map(c=>[esc(c.k),esc(c.name)]));
 function sheet(){const o=raw;raw=!VIEW(form.type);try{build()}finally{raw=o}}
 function build(){
@@ -699,9 +705,9 @@ function build(){
   const foot=t=>`<p class="err" id="err" role="alert"></p><button class="btn" id="save">${t}</button>${del}`;
   if(f.type==='income'){
     const t=f.id?'Einnahme bearbeiten':'Neue Einnahme';
-    if(v.step!==2)h=top(t)+(!f.id&&!v.reg&&freq().length?`<div class="once" role="group" aria-label="Häufige Einträge">${freq().map((d,i)=>`<button type="button" data-sug="${i}">${esc(titleOf(d))} ${short(d.amount)} €</button>`).join('')}</div>`:'')+big('Betrag','amount','none')+`<div><span class="lab">Kategorie</span>${catChips(v)}</div>`
+    if(v.step!==2)h=top(t)+(!f.id&&!v.reg&&freq().length?`<div class="once" role="group" aria-label="Häufige Einträge">${freq().map((d,i)=>`<button type="button" data-sug="${i}">${esc(titleOf(d))} ${short(d.amount)} €</button>`).join('')}</div>`:'')+big('Betrag','amount','none')+`<div class="chips half" data-k="loc" role="group" aria-label="Bargeld oder Überweisung">${Object.entries(INLOC).map(([k,t])=>`<button type="button" data-v="${k}" aria-pressed="${v.loc===k}">${t}</button>`).join('')}</div><div class="catline"><span class="lab">Kategorie</span>${catChips(v)}</div>`
       +`<div class="pads">${['1','2','3','4','5','6','7','8','9',',','0','x'].map(k=>`<button type="button" data-pad="${k}" ${k==='x'?'aria-label="Letzte Ziffer löschen"':''}>${k==='x'?ERASE:k}</button>`).join('')}</div>`+foot('Weiter')+(v.reg?'<button type="button" class="btn soft" data-noreg>Diesmal kommt nichts</button>':'');
-    else h=top(t,`<button type="button" class="icon" data-back aria-label="Zurück zum Betrag">${BACK}</button>`)+`<div class="hero"><b>${eur(cents(v.amount)||0)}</b><span class="sub">${esc(catOf(v.cat).name)}</span></div>`+locPick('Wo ist das Geld?')
+    else h=top(t,`<button type="button" class="icon" data-back aria-label="Zurück zum Betrag">${BACK}</button>`)+`<div class="hero"><b>${eur(cents(v.amount)||0)}</b><span class="sub">${esc(catOf(v.cat).name)}${v.seen?', '+INLOC[v.loc]:''}</span></div>`+(v.seen?'':locPick('Wie kam das Geld?','',INLOC))
       +(goals().length?`<div><span class="lab">Auf Sparziele verteilen</span>${sliders()}</div>`:'')
       +field('name','Bezeichnung (optional)','text','maxlength="60"')+field('date','Datum','date',`max="${today()}"`)+foot('Speichern');
   }else if(f.type==='base'){
@@ -798,6 +804,7 @@ function build(){
     ${g.done?'<button class="btn soft" data-reopen>Ziel wieder öffnen</button><button class="del" data-drop>Löschen</button>':''}`;
   }
   $('sheet').innerHTML=VIEW(f.type)?h:`<form class="in" style="padding:0" novalidate>${h}</form>`;paint();cover();if(f.type==='what')tryOut();
+  const sel=document.querySelector('.catline [aria-pressed=true]');if(sel)sel.parentElement.scrollLeft=sel.offsetLeft-sel.parentElement.offsetLeft-60;
 }
 // Bargeld und Konto aus zwei Feldern, leer zählt als 0. Das Konto darf im Minus sein.
 const minus=t=>{t=String(t).trim();return!t?0:/^[-−]/.test(t)?-cents(t.slice(1)):cents(t)};
@@ -902,7 +909,7 @@ $('sheet').addEventListener('click',e=>{
   else if('fresh'in b.dataset){const g=form.v.first;open('income',{v:{amount:'',cat:firstCat(),name:'',date:today(),split:g?{[g]:1e12}:{},touched:!!g}})}
   else if('edit'in b.dataset)editGoal(form.id)
   else if(b.dataset.act)act(b.dataset.act);
-  else if(b.dataset.sug){const d=freq()[b.dataset.sug];Object.assign(form.v,{amount:plain(d.amount),cat:d.cat,name:d.name||'',step:2,split:{}});form.v.split=byPlan();sheet()}
+  else if(b.dataset.sug){const d=freq()[b.dataset.sug];Object.assign(form.v,{amount:plain(d.amount),cat:d.cat,name:d.name||'',step:2,seen:false,loc:d.loc||form.v.loc,split:{}});form.v.split=byPlan();sheet()}
   else if('noreg'in b.dataset){const x=regs().find(r=>r.id===form.v.reg),c=form.v.occ;shut();if(x)writeAll([{...x,paid:c}]).then(ok=>ok&&toast('Übersprungen',true))}
   else if('later'in b.dataset)editGoal(form.v.goal)
   else if('editdebt'in b.dataset)editDebt(form.id);
@@ -930,7 +937,7 @@ $('sheet').addEventListener('submit',async e=>{
   if(f.type==='income'){
     const a=cents(v.amount);
     if(!(a>0))return fail('Bitte gib einen Betrag ein, zum Beispiel 1.250,50.');
-    if(v.step!==2){v.step=2;if(!f.id&&!v.touched)v.split=byPlan();sheet();$('dlg').scrollTop=0;return}
+    if(v.step!==2){v.step=2;v.seen=true;if(!f.id&&!v.touched)v.split=byPlan();sheet();$('dlg').scrollTop=0;return}
     if(!/^\d{4}-\d\d-\d\d$/.test(v.date))return fail('Bitte wähle ein Datum.');
     if(v.date>today())return fail('Das Datum liegt in der Zukunft.');
     if(a<lockSum())return fail('Davon sind schon '+eur(lockSum())+' für ein abgeschlossenes Ziel verbucht.');
